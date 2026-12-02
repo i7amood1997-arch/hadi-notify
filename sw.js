@@ -1,0 +1,113 @@
+// Service worker: يخزّن ملفات التطبيق ليعمل بدون إنترنت.
+// غيّر رقم النسخة عند أي تعديل على الملفات.
+const CACHE = 'hadi-v9';
+const FILES = [
+  './',
+  'index.html',
+  'css/app.css',
+  'js/hijri.js',
+  'js/prayer.js',
+  'js/calendar-data.js',
+  'js/events.js',
+  'js/duas.js',
+  'js/app.js',
+  'fonts/vazirmatn-arabic-wght-normal.woff2',
+  'fonts/vazirmatn-latin-wght-normal.woff2',
+  'fonts/amiri-arabic-400-normal.woff2',
+  'fonts/amiri-arabic-700-normal.woff2',
+  'manifest.webmanifest',
+  'icons/icon.svg',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'icons/apple-touch-icon.png',
+  'duas/dua_10.json',
+  'duas/dua_11.json',
+  'duas/dua_12.json',
+  'duas/dua_13.json',
+  'duas/dua_14.json',
+  'duas/dua_15.json',
+  'duas/dua_16.json',
+  'duas/dua_17.json',
+  'duas/dua_170.json',
+  'duas/dua_18.json',
+  'duas/dua_19.json',
+  'duas/dua_20.json',
+  'duas/dua_21.json',
+  'duas/dua_22.json',
+  'duas/dua_23.json',
+  'duas/dua_24.json',
+  'duas/dua_25.json',
+  'duas/dua_26.json',
+  'duas/dua_27.json',
+  'duas/dua_28.json',
+  'duas/dua_280.json',
+  'duas/dua_288.json',
+  'duas/dua_289.json',
+  'duas/dua_29.json',
+  'duas/dua_30.json',
+  'duas/dua_8.json',
+  'duas/dua_9.json',
+  'duas/zyarat_106.json',
+  'duas/zyarat_278.json',
+  'duas/zyarat_279.json',
+  'duas/zyarat_312.json',
+  'duas/zyarat_313.json',
+  'duas/zyarat_60.json',
+  'duas/zyarat_61.json',
+  'duas/zyarat_62.json',
+  'duas/zyarat_63.json',
+  'duas/zyarat_64.json',
+  'duas/zyarat_65.json',
+  'duas/zyarat_66.json',
+  'duas/zyarat_67.json',
+  'duas/zyarat_68.json',
+  'duas/zyarat_69.json',
+  'duas/zyarat_70.json',
+  'duas/zyarat_71.json',
+  'duas/zyarat_72.json'
+];
+
+self.addEventListener('install', function (e) {
+  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
+});
+
+self.addEventListener('activate', function (e) {
+  e.waitUntil(
+    caches.keys().then(function (keys) {
+      return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+    }).then(function () { return self.clients.claim(); })
+  );
+});
+
+// الشبكة أولاً (لتصل التحديثات)، وعند انقطاع الإنترنت نستخدم النسخة المخزّنة.
+self.addEventListener('fetch', function (e) {
+  if (e.request.method !== 'GET') return;
+  e.respondWith(
+    fetch(e.request).then(function (res) {
+      const copy = res.clone();
+      caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
+      return res;
+    }).catch(function () { return caches.match(e.request).then(function (r) { return r || caches.match('index.html'); }); })
+  );
+});
+
+// تنبيهات الأذان والمناسبات القادمة من خادم الهادي (Web Push)
+self.addEventListener('push', function (e) {
+  let m = {};
+  try { m = e.data ? e.data.json() : {}; } catch (x) { m = { title: 'تقويم الهادي', body: e.data ? e.data.text() : '' }; }
+  const scope = self.registration.scope;
+  e.waitUntil(self.registration.showNotification(m.title || 'تقويم الهادي', {
+    body: m.body || '', tag: m.tag || undefined, lang: 'ar', dir: 'rtl',
+    icon: scope + 'icons/icon-192.png', badge: scope + 'icons/icon-192.png',
+    data: { url: new URL(m.url || './', scope).href }
+  }));
+});
+
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  const target = (e.notification.data && e.notification.data.url) || self.registration.scope;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (wins) {
+    for (const w of wins) { if (w.url.indexOf(self.registration.scope) === 0 && 'focus' in w) return w.focus(); }
+    return self.clients.openWindow(target);
+  }));
+});
